@@ -1,0 +1,280 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(2px);
+  display: none;
+}
+
+.sidebar {
+  width: 280px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 14px 14px;
+  background: var(--sidebar-bg);
+  color: var(--sidebar-text);
+  min-height: 100dvh;
+  overflow: hidden;
+  transition: transform 0.25s ease;
+}
+
+.brandRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 6px 20px;
+}
+
+.logoMark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  background: var(--brand-light);
+  color: var(--brand-primary);
+  font-family: "Manrope", sans-serif;
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: -0.04em;
+}
+
+.brandText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.brandText strong {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.brandText span {
+  font-size: 11px;
+  color: var(--sidebar-muted);
+  line-height: 1.3;
+}
+
+/* Buttons */
+
+.newChatBtn,
+.navBtn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-size: 13px;
+  text-align: left;
+  transition: background 0.15s, color 0.15s;
+}
+
+.newChatBtn {
+  background: var(--brand-light);
+  color: var(--brand-primary);
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.newChatBtn:hover:not(:disabled) {
+  background: #e8f2ec;
+}
+
+.newChatBtn:disabled {
+  opacity: 0.6;
+}
+
+.navBtn {
+  color: #b0bac4;
+  background: transparent;
+}
+
+.navBtn:hover,
+.navBtnActive {
+  background: var(--sidebar-hover);
+  color: #fff;
+}
+
+.navBtnActive {
+  background: var(--sidebar-active);
+}
+
+/* Divider */
+
+.divider {
+  height: 1px;
+  background: #2a3540;
+  margin: 14px 4px;
+}
+
+/* History */
+
+.historyHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 8px;
+  color: var(--sidebar-muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.loadingDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #6cc09a;
+  animation: pulse 1s infinite alternate;
+}
+
+.chatList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.emptyMsg {
+  margin: 8px 10px;
+  padding: 12px;
+  color: var(--sidebar-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  border: 1px dashed #2a3540;
+  border-radius: 8px;
+}
+
+.chatItem {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition: background 0.12s;
+}
+
+.chatItem:hover {
+  background: var(--sidebar-hover);
+}
+
+.chatItemActive {
+  background: var(--sidebar-active);
+  border-color: #3a4a58;
+}
+
+.chatSelectBtn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  padding: 8px 6px;
+  text-align: left;
+}
+
+.chatIcon {
+  flex-shrink: 0;
+  color: #7a8a98;
+}
+
+.chatInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.chatTitle {
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+
+.chatDate {
+  font-size: 10px;
+  color: var(--sidebar-muted);
+}
+
+.deleteBtn {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: #7a8a98;
+  opacity: 0;
+  transition: opacity 0.12s, background 0.12s, color 0.12s;
+}
+
+.chatItem:hover .deleteBtn,
+.chatItem:focus-within .deleteBtn {
+  opacity: 1;
+}
+
+.deleteBtn:hover {
+  background: #4a2e34;
+  color: #ffb8c0;
+}
+
+/* Footer */
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 8px 0;
+  margin-top: 10px;
+  border-top: 1px solid #2a3540;
+  color: var(--sidebar-muted);
+  font-size: 11px;
+}
+
+.statusDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #5ec48e;
+}
+
+@keyframes pulse {
+  to { opacity: 0.3; }
+}
+
+/* ---- Mobile ---- */
+
+@media (max-width: 768px) {
+  .overlay {
+    display: block;
+  }
+
+  .sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 100;
+    transform: translateX(-100%);
+    width: 280px;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.3);
+  }
+
+  .sidebarOpen {
+    transform: translateX(0);
+  }
+}

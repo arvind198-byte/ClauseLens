@@ -1,0 +1,38 @@
+.layout {
+  display: flex;
+  min-height: 100dvh;
+  background: var(--bg);
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  padding: 36px clamp(20px, 4vw, 56px);
+  position: relative;
+}
+
+.mobileMenuBtn {
+  display: none;
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 80;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+@media (max-width: 768px) {
+  .mobileMenuBtn {
+    display: grid;
+  }
+
+  .main {
+    padding: 60px 16px 24px;
+  }
+}
