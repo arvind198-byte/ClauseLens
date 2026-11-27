@@ -9,7 +9,7 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -18,6 +18,7 @@ from google.genai import types
 
 from .database import (
     add_message,
+    claim_legacy_sessions,
     create_session,
     delete_session,
     get_history,
@@ -249,13 +250,46 @@ def health_check():
     }
 
 
+# ---------- Device & User Isolation Helpers ----------
+
+
+def get_current_user_id(
+    x_user_id: str | None = Header(default=None, alias="X-User-ID"),
+) -> str | None:
+    """Extract and sanitize device/user ID from request headers."""
+    if x_user_id:
+        cleaned = x_user_id.strip()
+        if cleaned:
+            return cleaned[:100]
+    return None
+
+
+def verify_session_access(session_id: str, user_id: str | None) -> dict:
+    """Ensure the session exists and belongs to the requesting user."""
+    session = get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Chat session not found.")
+
+    session_user_id = session.get("user_id")
+    # If the session is owned by someone else, deny access
+    if session_user_id and user_id and session_user_id != user_id:
+        raise HTTPException(status_code=404, detail="Chat session not found.")
+    if session_user_id and not user_id:
+        raise HTTPException(status_code=404, detail="Chat session not found.")
+
+    return session
+
+
 # ---------- Session endpoints ----------
 
 @app.get("/api/sessions")
-def get_sessions():
-    """List saved conversations in the order most recently updated."""
+def get_sessions(user_id: str | None = Depends(get_current_user_id)):
+    """List saved conversations in the order most recently updated for this user."""
+    if user_id:
+        claim_legacy_sessions(user_id)
+
     result = []
-    for session in list_sessions(limit=100):
+    for session in list_sessions(user_id=user_id, limit=100):
         stored_title = (session.get("title") or "").strip()
         first_message = (session.get("first_user_message") or "").strip()
         source_name = (session.get("source_name") or "").strip()
@@ -278,9 +312,12 @@ def get_sessions():
 
 
 @app.post("/api/sessions")
-def create_new_session(request: SessionCreateRequest):
+def create_new_session(
+    request: SessionCreateRequest,
+    user_id: str | None = Depends(get_current_user_id),
+):
     """Create an empty saved conversation for the sidebar's New Chat button."""
-    session_id = create_session()
+    session_id = create_session(user_id=user_id)
     session = get_session(session_id)
     return {
         "session_id": session_id,
@@ -294,10 +331,13 @@ def create_new_session(request: SessionCreateRequest):
 
 
 @app.patch("/api/sessions/{session_id}")
-def update_session(session_id: str, request: SessionUpdateRequest):
+def update_session(
+    session_id: str,
+    request: SessionUpdateRequest,
+    user_id: str | None = Depends(get_current_user_id),
+):
     """Rename a saved conversation."""
-    if not get_session(session_id):
-        raise HTTPException(status_code=404, detail="Chat session not found.")
+    verify_session_access(session_id, user_id)
 
     title = request.title.strip()
     if not rename_session(session_id, title):
@@ -307,8 +347,13 @@ def update_session(session_id: str, request: SessionUpdateRequest):
 
 
 @app.delete("/api/sessions/{session_id}")
-def remove_session(session_id: str):
+def remove_session(
+    session_id: str,
+    user_id: str | None = Depends(get_current_user_id),
+):
     """Delete a saved conversation and its dependent messages/feedback."""
+    verify_session_access(session_id, user_id)
+
     if not delete_session(session_id):
         raise HTTPException(status_code=404, detail="Chat session not found.")
     return {"status": "deleted", "session_id": session_id}
@@ -317,7 +362,10 @@ def remove_session(session_id: str):
 # ---------- Policy analysis and chat ----------
 
 @app.post("/api/analyze")
-async def analyze_policy(request: PolicyAnalysisRequest):
+async def analyze_policy(
+    request: PolicyAnalysisRequest,
+    user_id: str | None = Depends(get_current_user_id),
+):
     """Analyze a supplied Terms of Service or Privacy Policy document."""
     policy_text = request.policy_text.strip()
 
@@ -328,14 +376,13 @@ async def analyze_policy(request: PolicyAnalysisRequest):
     source_name = (request.source_name or "Pasted policy text").strip()
 
     if session_id:
-        if not get_session(session_id):
-            raise HTTPException(status_code=404, detail="Chat session not found.")
-
+        verify_session_access(session_id, user_id)
         update_session_policy(session_id, policy_text, source_name)
     else:
         session_id = create_session(
             policy_text=policy_text,
             source_name=source_name,
+            user_id=user_id,
         )
 
     knowledge = load_knowledge_base()
@@ -378,7 +425,10 @@ async def analyze_policy(request: PolicyAnalysisRequest):
 
 
 @app.post("/api/analyze/url")
-async def analyze_url(request: UrlAnalysisRequest):
+async def analyze_url(
+    request: UrlAnalysisRequest,
+    user_id: str | None = Depends(get_current_user_id),
+):
     """Fetch a URL, extract its text, and analyze it as a policy document."""
     try:
         policy_text = await asyncio.to_thread(fetch_url_text, request.url.strip())
@@ -392,19 +442,20 @@ async def analyze_url(request: UrlAnalysisRequest):
         session_id=request.session_id,
         source_name=source_name,
     )
-    return await analyze_policy(analysis_request)
+    return await analyze_policy(analysis_request, user_id=user_id)
 
 
 @app.post("/api/chat")
-async def chat(request: ChatRequest):
+async def chat(
+    request: ChatRequest,
+    user_id: str | None = Depends(get_current_user_id),
+):
     """Answer follow-up questions using the active policy and prior messages."""
     message = request.message.strip()
     if not message:
         raise HTTPException(status_code=422, detail="Message cannot be empty.")
 
-    session = get_session(request.session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Chat session not found.")
+    session = verify_session_access(request.session_id, user_id)
 
     policy_text = session.get("policy_text") or ""
     if not policy_text.strip():
@@ -450,15 +501,16 @@ async def chat(request: ChatRequest):
 
 
 @app.post("/api/chat/stream")
-async def chat_stream(request: ChatRequest):
+async def chat_stream(
+    request: ChatRequest,
+    user_id: str | None = Depends(get_current_user_id),
+):
     """Stream follow-up answers token-by-token using Server-Sent Events."""
     message = request.message.strip()
     if not message:
         raise HTTPException(status_code=422, detail="Message cannot be empty.")
 
-    session = get_session(request.session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Chat session not found.")
+    session = verify_session_access(request.session_id, user_id)
 
     policy_text = session.get("policy_text") or ""
     if not policy_text.strip():
@@ -545,11 +597,12 @@ async def chat_stream(request: ChatRequest):
 
 
 @app.get("/api/history/{session_id}")
-def conversation_history(session_id: str):
+def conversation_history(
+    session_id: str,
+    user_id: str | None = Depends(get_current_user_id),
+):
     """Return the saved messages for one session."""
-    session = get_session(session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Chat session not found.")
+    session = verify_session_access(session_id, user_id)
 
     return {
         "session_id": session_id,
@@ -559,10 +612,12 @@ def conversation_history(session_id: str):
 
 
 @app.post("/api/feedback")
-def submit_feedback(request: FeedbackRequest):
+def submit_feedback(
+    request: FeedbackRequest,
+    user_id: str | None = Depends(get_current_user_id),
+):
     """Save a 1–5 rating for a chat session."""
-    if not get_session(request.session_id):
-        raise HTTPException(status_code=404, detail="Chat session not found.")
+    verify_session_access(request.session_id, user_id)
 
     feedback_id = save_feedback(
         session_id=request.session_id,
@@ -573,10 +628,12 @@ def submit_feedback(request: FeedbackRequest):
 
 
 @app.post("/api/reset/{session_id}")
-def reset_chat(session_id: str):
+def reset_chat(
+    session_id: str,
+    user_id: str | None = Depends(get_current_user_id),
+):
     """Clear a session's messages and its attached policy document."""
-    if not get_session(session_id):
-        raise HTTPException(status_code=404, detail="Chat session not found.")
+    verify_session_access(session_id, user_id)
 
     reset_session(session_id)
     return {"status": "reset", "session_id": session_id}

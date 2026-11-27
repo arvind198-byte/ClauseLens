@@ -4,10 +4,38 @@ if (rawBase && !rawBase.endsWith('/api')) {
 }
 const BASE = rawBase || '/api'
 
+export function getUserId() {
+  const STORAGE_KEY = 'clauselens_user_id'
+  let id = null
+  try {
+    id = localStorage.getItem(STORAGE_KEY)
+  } catch {
+    // In case localStorage is blocked or restricted
+  }
+  if (!id) {
+    id =
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `usr_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`
+    try {
+      localStorage.setItem(STORAGE_KEY, id)
+    } catch {
+      // Ignore storage write errors
+    }
+  }
+  return id
+}
+
 async function request(path, options = {}) {
+  const headers = {
+    'Content-Type': 'application/json',
+    'X-User-ID': getUserId(),
+    ...(options.headers || {}),
+  }
+
   const response = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...options.headers },
     ...options,
+    headers,
   })
 
   if (!response.ok) {
@@ -102,7 +130,10 @@ export const api = {
   sendMessageStream: async (sessionId, content, onChunk, onComplete, onError) => {
     const response = await fetch(`${BASE}/chat/stream`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-User-ID': getUserId(),
+      },
       body: JSON.stringify({ session_id: sessionId, message: content }),
     })
 

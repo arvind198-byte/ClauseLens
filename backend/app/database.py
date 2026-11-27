@@ -37,6 +37,7 @@ def init_db():
             """
             CREATE TABLE IF NOT EXISTS sessions (
                 session_id TEXT PRIMARY KEY,
+                user_id TEXT,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
                 policy_text TEXT,
@@ -86,6 +87,13 @@ def init_db():
             for row in conn.execute("PRAGMA table_info(sessions)").fetchall()
         }
 
+        if "user_id" not in session_columns:
+            conn.execute("ALTER TABLE sessions ADD COLUMN user_id TEXT")
+
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id)"
+        )
+
         if "policy_text" not in session_columns:
             conn.execute("ALTER TABLE sessions ADD COLUMN policy_text TEXT")
 
@@ -99,7 +107,26 @@ def init_db():
             conn.execute("ALTER TABLE sessions ADD COLUMN risk_level TEXT")
 
 
-def create_session(policy_text: str = "", source_name: str = "") -> str:
+def claim_legacy_sessions(user_id: str) -> None:
+    """If no sessions have been claimed yet, assign existing legacy sessions to the first active user."""
+    if not user_id:
+        return
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM sessions WHERE user_id IS NOT NULL"
+        ).fetchone()
+        if row and row["cnt"] == 0:
+            conn.execute(
+                "UPDATE sessions SET user_id = ? WHERE user_id IS NULL",
+                (user_id,),
+            )
+
+
+def create_session(
+    policy_text: str = "",
+    source_name: str = "",
+    user_id: str | None = None,
+) -> str:
     session_id = str(uuid.uuid4())
     now = utc_now()
 
@@ -107,10 +134,10 @@ def create_session(policy_text: str = "", source_name: str = "") -> str:
         conn.execute(
             """
             INSERT INTO sessions
-                (session_id, created_at, updated_at, policy_text, source_name)
-            VALUES (?, ?, ?, ?, ?)
+                (session_id, user_id, created_at, updated_at, policy_text, source_name)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (session_id, now, now, policy_text, source_name),
+            (session_id, user_id, now, now, policy_text, source_name),
         )
 
     return session_id
@@ -126,36 +153,43 @@ def get_session(session_id: str) -> dict | None:
     return dict(row) if row else None
 
 
-def list_sessions(limit: int = 100) -> list[dict]:
-    """Return recent sessions with the first non-analysis user message, if any."""
+def list_sessions(user_id: str | None = None, limit: int = 100) -> list[dict]:
+    """Return recent sessions for a user with the first non-analysis user message, if any."""
     limit = max(1, min(int(limit), 500))
 
+    query = """
+        SELECT
+            s.session_id,
+            s.user_id,
+            s.created_at,
+            s.updated_at,
+            s.policy_text,
+            s.source_name,
+            s.title,
+            s.risk_level,
+            (
+                SELECT m.content
+                FROM messages AS m
+                WHERE m.session_id = s.session_id
+                  AND m.role = 'user'
+                  AND m.content NOT LIKE 'Analyze policy document:%'
+                ORDER BY m.created_at ASC
+                LIMIT 1
+            ) AS first_user_message
+        FROM sessions AS s
+    """
+    params = []
+    if user_id:
+        query += " WHERE s.user_id = ?"
+        params.append(user_id)
+    else:
+        query += " WHERE s.user_id IS NULL"
+
+    query += " ORDER BY s.updated_at DESC LIMIT ?"
+    params.append(limit)
+
     with get_connection() as conn:
-        rows = conn.execute(
-            """
-            SELECT
-                s.session_id,
-                s.created_at,
-                s.updated_at,
-                s.policy_text,
-                s.source_name,
-                s.title,
-                s.risk_level,
-                (
-                    SELECT m.content
-                    FROM messages AS m
-                    WHERE m.session_id = s.session_id
-                      AND m.role = 'user'
-                      AND m.content NOT LIKE 'Analyze policy document:%'
-                    ORDER BY m.created_at ASC
-                    LIMIT 1
-                ) AS first_user_message
-            FROM sessions AS s
-            ORDER BY s.updated_at DESC
-            LIMIT ?
-            """,
-            (limit,),
-        ).fetchall()
+        rows = conn.execute(query, tuple(params)).fetchall()
 
     return [dict(row) for row in rows]
 
