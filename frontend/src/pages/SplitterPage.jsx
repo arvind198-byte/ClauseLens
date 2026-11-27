@@ -14,29 +14,47 @@ We may update these Terms from time to time. Continued use of the service after 
 
 export default function SplitterPage() {
   const navigate = useNavigate()
-  const { analyzePolicy, activeChatId } = useChatContext()
+  const { analyzePolicy, analyzeUrl, activeChatId } = useChatContext()
 
+  const [inputMode, setInputMode] = useState('text') // 'text' | 'url'
   const [text, setText] = useState('')
+  const [url, setUrl] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const textareaRef = useRef(null)
 
   useEffect(() => {
-    textareaRef.current?.focus()
-  }, [])
+    if (inputMode === 'text') {
+      textareaRef.current?.focus()
+    }
+  }, [inputMode])
 
   async function handleSubmit(e) {
     e.preventDefault()
-    if (!text.trim() || loading) return
-    setLoading(true)
     setError('')
-    try {
-      const sessionId = await analyzePolicy(text.trim(), activeChatId)
-      navigate(`/chat/${sessionId}`)
-    } catch (err) {
-      setError(err.message || 'Could not analyze the policy text.')
-    } finally {
-      setLoading(false)
+
+    if (inputMode === 'text') {
+      if (!text.trim() || loading) return
+      setLoading(true)
+      try {
+        const sessionId = await analyzePolicy(text.trim(), activeChatId)
+        navigate(`/chat/${sessionId}`)
+      } catch (err) {
+        setError(err.message || 'Could not analyze the policy text.')
+      } finally {
+        setLoading(false)
+      }
+    } else {
+      if (!url.trim() || loading) return
+      setLoading(true)
+      try {
+        const sessionId = await analyzeUrl(url.trim(), activeChatId)
+        navigate(`/chat/${sessionId}`)
+      } catch (err) {
+        setError(err.message || 'Could not fetch or analyze the policy URL.')
+      } finally {
+        setLoading(false)
+      }
     }
   }
 
@@ -47,8 +65,9 @@ export default function SplitterPage() {
 
   function clearAll() {
     setText('')
+    setUrl('')
     setError('')
-    textareaRef.current?.focus()
+    if (inputMode === 'text') textareaRef.current?.focus()
   }
 
   return (
@@ -58,7 +77,7 @@ export default function SplitterPage() {
         <div>
           <div className={styles.eyebrow}>DOCUMENT ANALYSIS</div>
           <h1>Understand the fine print.</h1>
-          <p>Paste a Terms of Service or Privacy Policy. ClauseLens will analyze it and open a conversation so you can ask follow-up questions.</p>
+          <p>Paste a Terms of Service or Privacy Policy text or URL. ClauseLens will analyze it and open a conversation so you can ask follow-up questions.</p>
         </div>
       </header>
 
@@ -68,28 +87,74 @@ export default function SplitterPage() {
         <form className={styles.panel} onSubmit={handleSubmit}>
           <div className={styles.panelHeader}>
             <div>
-              <h2>Policy text</h2>
-              <p>Paste the document you want analyzed.</p>
+              <h2>Policy Input</h2>
+              <p>Choose text paste or enter a live URL.</p>
             </div>
-            <span className={styles.badge}>TEXT INPUT</span>
+            {/* Input tabs */}
+            <div className={styles.tabs}>
+              <button
+                type="button"
+                className={`${styles.tab} ${inputMode === 'text' ? styles.tabActive : ''}`}
+                onClick={() => setInputMode('text')}
+              >
+                Paste Text
+              </button>
+              <button
+                type="button"
+                className={`${styles.tab} ${inputMode === 'url' ? styles.tabActive : ''}`}
+                onClick={() => setInputMode('url')}
+              >
+                Website URL
+              </button>
+            </div>
           </div>
 
-          <textarea
-            ref={textareaRef}
-            className={styles.textarea}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={'Paste Terms of Service or Privacy Policy text here…\n\nPDF and URL input are not available yet.'}
-            maxLength={80000}
-            aria-label="Policy text"
-          />
+          {inputMode === 'text' ? (
+            <>
+              <textarea
+                ref={textareaRef}
+                className={styles.textarea}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={'Paste Terms of Service or Privacy Policy text here…\n\nTips: Copy full sections including data practices, cancellations, and arbitration clauses.'}
+                maxLength={80000}
+                aria-label="Policy text"
+              />
 
-          <div className={styles.meta}>
-            <span>{text.length.toLocaleString()} / 80,000 characters</span>
-            <button type="button" className={styles.linkBtn} onClick={loadSample}>
-              Load sample policy
-            </button>
-          </div>
+              <div className={styles.meta}>
+                <span>{text.length.toLocaleString()} / 80,000 characters</span>
+                <button type="button" className={styles.linkBtn} onClick={loadSample}>
+                  Load sample policy
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className={styles.urlInputGroup}>
+              <label className={styles.urlLabel} htmlFor="policyUrl">
+                Policy Web Address:
+              </label>
+              <div className={styles.urlFieldWrap}>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                  <circle cx="8" cy="8" r="6" />
+                  <line x1="2" y1="8" x2="14" y2="8" />
+                  <path d="M8 2a10 10 0 010 12" />
+                  <path d="M8 2a10 10 0 000 12" />
+                </svg>
+                <input
+                  id="policyUrl"
+                  type="url"
+                  className={styles.urlInput}
+                  placeholder="https://example.com/terms-of-service"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  required
+                />
+              </div>
+              <p className={styles.urlHint}>
+                ClauseLens will fetch the public web page, strip formatting and tags, and analyze its core text.
+              </p>
+            </div>
+          )}
 
           {error && (
             <div className={styles.error} role="alert">
@@ -101,10 +166,19 @@ export default function SplitterPage() {
           )}
 
           <div className={styles.actions}>
-            <button type="button" className={styles.secondaryBtn} onClick={clearAll} disabled={!text}>
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={clearAll}
+              disabled={(!text && !url) || loading}
+            >
               Clear
             </button>
-            <button type="submit" className={styles.primaryBtn} disabled={!text.trim() || loading}>
+            <button
+              type="submit"
+              className={styles.primaryBtn}
+              disabled={inputMode === 'text' ? (!text.trim() || loading) : (!url.trim() || loading)}
+            >
               {loading ? (
                 <>
                   <span className={styles.spinner} />
@@ -136,22 +210,22 @@ export default function SplitterPage() {
             <div className={styles.step}>
               <div className={styles.stepNum}>1</div>
               <div>
-                <h3>Paste your policy</h3>
-                <p>Copy and paste the full text of a Terms of Service, Privacy Policy, or EULA.</p>
+                <h3>Paste text or enter URL</h3>
+                <p>Supply terms from any web service, software license, or privacy agreement.</p>
               </div>
             </div>
             <div className={styles.step}>
               <div className={styles.stepNum}>2</div>
               <div>
-                <h3>AI analysis</h3>
-                <p>ClauseLens uses Gemini to produce a structured report: key terms, risk flags, data practices, and a plain-language summary.</p>
+                <h3>AI analysis & Risk Assessment</h3>
+                <p>ClauseLens evaluates overall risk (Low, Moderate, High), identifies red flags, and extracts data practices.</p>
               </div>
             </div>
             <div className={styles.step}>
               <div className={styles.stepNum}>3</div>
               <div>
-                <h3>Ask follow-up questions</h3>
-                <p>The analysis opens in a chat conversation. Ask anything about the policy and get specific, evidence-grounded answers.</p>
+                <h3>Chat & Interactive Q&A</h3>
+                <p>Follow-up with questions streamed live in real-time. Export reports to Markdown, text, or print.</p>
               </div>
             </div>
           </div>

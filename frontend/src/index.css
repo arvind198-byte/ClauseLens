@@ -37,6 +37,31 @@
   line-height: 1.6;
 }
 
+[data-theme='dark'] {
+  --bg: #0d1117;
+  --sidebar-bg: #161b22;
+  --sidebar-text: #f0f6fc;
+  --sidebar-muted: #8b949e;
+  --sidebar-hover: #21262d;
+  --sidebar-active: #30363d;
+  --brand-primary: #3b8a65;
+  --brand-light: #1f3d2f;
+  --accent: #4ade80;
+  --accent-hover: #22c55e;
+  --text-primary: #f0f6fc;
+  --text-secondary: #c9d1d9;
+  --text-muted: #8b949e;
+  --border: #30363d;
+  --border-light: #21262d;
+  --card-bg: #161b22;
+  --error-bg: #450a0a;
+  --error-border: #7f1d1d;
+  --error-text: #fca5a5;
+  --success-bg: #052e16;
+  --success-border: #14532d;
+  --success-text: #86efac;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -51,6 +76,9 @@ html {
 body {
   min-width: 320px;
   min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text-primary);
+  transition: background 0.2s, color 0.2s;
 }
 
 button, input, textarea, select {
@@ -81,14 +109,40 @@ a {
 /* Scrollbar styling */
 ::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #c8cdd2;
+  background: var(--border);
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #a8aeb5;
+  background: var(--text-muted);
+}
+
+/* Print styling for PDF export */
+@media print {
+  aside,
+  button,
+  form,
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  article {
+    page-break-inside: avoid;
+    border-bottom: 1px solid #ccc;
+    padding: 16px 0 !important;
+  }
 }

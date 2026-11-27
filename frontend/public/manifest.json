@@ -1,0 +1,17 @@
+{
+  "name": "ClauseLens",
+  "short_name": "ClauseLens",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#111820",
+  "theme_color": "#2a5240",
+  "description": "Policy clarity, without the legalese. AI assistant for Terms of Service and Privacy Policies.",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
